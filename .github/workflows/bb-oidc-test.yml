@@ -8,17 +8,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: OIDC probe
+      - name: OIDC probe 2
         run: |
           set -euo pipefail
           TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=macroscope" | jq -r .value)
-          python3 - "$TOKEN" <<'PY'
-          import sys,base64,json
-          p=sys.argv[1].split('.')[1]; p+='='*(-len(p)%4)
-          d=json.loads(base64.urlsafe_b64decode(p))
-          print({k:d.get(k) for k in ("aud","sub","repository","repository_owner","ref","sha","workflow")})
-          PY
-          for payload in '{"repository":"Humam03/Humam03"}' '{"repository":"Humam03/Humam03","review":{"kind":"bogus"},"commit":"'$GITHUB_SHA'"}'; do
-            echo "PAYLOAD $payload"
-            curl -sS -w '\nHTTP:%{http_code}\n' -X POST https://actions.macroscope.com/api/v1/github-actions/agent-runs -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data "$payload"
-          done
+          WRONG=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=wrong-audience" | jq -r .value)
+          probe() {
+            echo "TEST $1"
+            curl -sS -w '\nHTTP:%{http_code}\n' -X POST https://actions.macroscope.com/api/v1/github-actions/agent-runs -H "Authorization: Bearer $2" -H "Content-Type: application/json" --data "$3"
+          }
+          SHA="$GITHUB_SHA"
+          probe A "$TOKEN" '{"repository":"Humam03/doesnotexist","review":{"kind":"bogus"},"commit":"'"$SHA"'"}'
+          probe B "$TOKEN" '{"repository":"Humam03/dua-musim-indonesia","review":{"kind":"bogus"},"commit":"'"$SHA"'"}'
+          probe C "$TOKEN" '{"repository":"prassoai/macroscope-actions","review":{"kind":"bogus"},"commit":"5e937156c2493ef9a23fe80db703bd3ab5e08c39"}'
+          probe D "$WRONG" '{"repository":"Humam03/Humam03","review":{"kind":"bogus"},"commit":"'"$SHA"'"}'
+          probe E "$TOKEN" '{"repository":"Humam03/Humam03","review":{"kind":"cra"},"commit":"'"$SHA"'"}'
